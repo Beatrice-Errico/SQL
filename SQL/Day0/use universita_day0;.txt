@@ -1,0 +1,72 @@
+use universita;
+
+select * from studenti
+where cognome = 'Meloni' and nome = 'Fabio';
+-- Controlla a quali corsi è iscritto, eventualmente con join tra studenti, iscrizioni e corsi 
+
+SELECT s.id_studente, s.nome, s.cognome, c.nome
+FROM studenti AS s
+JOIN iscrizioni AS i
+ON s.id_studente = i.id_studente
+JOIN corsi AS c 
+ON i.id_corso = c.id_corso
+where s.id_studente = 1;
+
+/*Elimina le iscrizioni e gli esami legati a Fabio 
+
+Rimuovi Fabio dalla tabella studenti */
+
+DELETE FROM iscrizioni
+where id_studente = ( select id_studente from studenti where nome = 'Fabio' and cognome = 'Meloni'LIMIT 1);
+
+DELETE FROM esami
+where id_studente = ( select id_studente from studenti where nome = 'Fabio' and cognome = 'Meloni'LIMIT 1);
+
+DELETE FROM studenti
+where id_studente = 1; 
+
+/* Recupera l’ID del dipartimento “Informatica” id = 1
+
+Inserisci Fabio nella tabella docenti con il dipartimento corretto*/
+
+select * from dipartimenti;  
+
+INSERT INTO DOCENTI (nome, cognome, email, id_dipartimento)
+VALUES('Fabio','Meloni','fabio@gmail.com',(select id_dipartimento from dipartimenti where nome = 'Informatica'LIMIT 1))
+
+/*Assegna Fabio ad uno o più corsi come docente 
+
+Controlla che l’ID docente nella tabella corsi sia corretto*/;
+
+select * from corsi;
+insert into corsi (nome, id_docente)
+values ('AWS',(select id_docente from docenti where nome = 'Fabio' LIMIT 1) );
+
+SELECT * FROM DOCENTI
+WHERE nome = 'Fabio'and cognome = 'Meloni';
+
+/*Controlla che Fabio non sia più presente in studenti 
+
+Controlla che ora sia presente in docenti 
+
+Controlla i corsi a cui è associato come docente */
+
+select * from studenti
+where nome = 'Fabio' and cognome = 'Meloni';
+
+select * from docenti
+where id_docente = 11;
+
+select * from corsi
+where id_docente = 11;
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+MyGenerics con my generics creeremo dei parametri anche per i tipi
+
+MyM (int a, int b,){
+	return a+b
+}
+
+
+
+

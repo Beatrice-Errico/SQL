@@ -1,0 +1,137 @@
+tradurre una richiesta in SQL/procedure senza andare nel panico. E sì: si fa “al contrario”, ma non è magia—è un algoritmo mentale ripetibile.
+
+Ti lascio un metodo pratico + un mini-schema “a riempimento” per le stored procedure con OUT.
+
+Il metodo in 6 mosse (sempre uguale)
+1) Scrivi l’output come frase
+
+“Voglio restituire: id_docente e numero_iscritti dato nome_corso.”
+
+→ già qui capisci:
+
+c’è 1 input (nome_corso)
+
+ci sono 2 output (id_docente, num_iscritti)
+
+2) Disegna le tabelle come frecce (30 secondi)
+
+Per ottenere id_docente e id_corso:
+
+corsi ha id_corso, id_docente, nome
+
+Per contare iscritti:
+
+iscrizioni ha id_corso (e id_studente)
+
+Quindi catena minima:
+
+corsi (nome -> id_corso, id_docente)
+
+iscrizioni (id_corso -> count)
+
+3) Spezza in “micro-query” (una cosa alla volta)
+
+Non provare a fare tutto in una query gigante. Fai i blocchi:
+
+A) Trova corso + docente
+
+SELECT id_corso, id_docente
+FROM corsi
+WHERE nome = ?
+LIMIT 1;
+
+
+B) Conta iscritti
+
+SELECT COUNT(*)
+FROM iscrizioni
+WHERE id_corso = ?;
+
+
+Se riesci a scrivere queste due SELECT, la procedure è praticamente fatta.
+
+4) Solo ora scrivi la struttura della procedure (lo scheletro)
+
+Memorizza questo template e riempilo:
+
+DROP PROCEDURE IF EXISTS <nome>;
+DELIMITER $$
+
+CREATE PROCEDURE <nome>(
+  IN  <param_in> <tipo>,
+  OUT <param_out1> <tipo>,
+  OUT <param_out2> <tipo>
+)
+BEGIN
+  DECLARE <var_locale> <tipo>;
+
+  -- default sicuri (così non impazzisci con i NULL)
+  SET <var_locale> = NULL;
+  SET <param_out1> = NULL;
+  SET <param_out2> = 0;
+
+  -- step A: SELECT ... INTO ...
+  -- step B: IF ... THEN SELECT COUNT ... INTO ...
+END $$
+
+DELIMITER ;
+
+5) Regola d’oro: “OUT non lo SELECT, lo SETTI”
+
+Se devi “restituire” un valore in una procedure, o:
+
+SELECT ... INTO p_out
+
+oppure SET p_out = ...
+
+6) Test minimo sempre uguale
+CALL info_corso('Nome corso', @id_doc, @n);
+SELECT @id_doc, @n;
+
+La cosa che ti frega (e come evitarla)
+
+Il problema non è SQL, è il carico cognitivo: troppe cose in testa (delimiters, IF, INTO, nomi, ecc.).
+
+Quindi la tua strategia dev’essere:
+
+prima costruisci le 2 query nude (A e B) finché girano
+
+poi le “incolli” dentro CREATE PROCEDURE con SELECT ... INTO
+
+solo alla fine aggiungi IF e i messaggi
+
+È come programmare: prima fai funzionare il core, poi metti la UI.
+
+Il “reverse reasoning” che dici tu (come farlo bene)
+
+Tu pensi: “devo ragionare al contrario” = vero.
+Traduco: parti dagli output e chiediti:
+
+Da quale tabella arriva questo output?
+id_docente → corsi
+
+Che chiave mi serve per arrivarci?
+Per contare iscritti mi serve id_corso
+
+Come ottengo quella chiave dall’input?
+nome_corso -> id_corso (su corsi)
+
+Questa triade ti costruisce da sola l’ordine dei passi.
+
+
+
+Mini-checklist anti-panico (da usare in classe)
+
+Ho un IN? (da dove filtro)
+
+Ho OUT? (cosa devo restituire)
+
+Mi serve una variabile locale? (quando devo riusare un id in più passaggi)
+
+Ho un “se non esiste”? (IF NOT FOUND / id NULL)
+
+Sto facendo un conteggio? (COUNT → sempre ritorna 0, non NULL)
+
+Se vuoi, al prossimo esercizio facciamo “modalità allenamento”:
+ti do solo lo scheletro vuoto (con i buchi), e tu lo riempi. Io poi ti correggo in modo secco e ti dico dove si rompe. È il modo più veloce per renderti autonoma.
+

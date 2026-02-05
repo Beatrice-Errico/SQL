@@ -1,0 +1,40 @@
+se c'è l'esportazione di schema, 
+la store procedure viene esportato insieme.
+
+Una stored procedure è un blocco di istruzioni SQL memorizzato nel database che può essere richiamato con un semplice comando.
+Serve per automatizzare operazioni ripetitive, centralizzare la logica di business e migliorare le performance.
+
+
+DELIMITER $$                             è un escamotage sintattico di mysql                   
+ 
+CREATE PROCEDURE nome_procedura()        dagli un nome  (parametro se c'è)
+BEGIN
+   -- blocco di istruzioni SQL           quello che deve fare
+END $$                                   $$ sempre solo di MySQL
+DELIMITER ;
+CALL_ nome_procedura();                  serve per richiamare la funzione
+
+una volta lanciata è salvata nello schema. se non la cancello tramite il drop. può anche essere modificata solo cancellandola e ricreandola.
+
+ctrl invio per lanciare veloce
+
+-- 1. Parametro IN
+Viene passato dal chiamante alla procedura. È in sola lettura.
+DELIMITER $$
+CREATE PROCEDURE corsi_docente(IN idDocente INT)
+BEGIN
+   SELECT nome_corso 
+   FROM corsi 
+   WHERE id_docente = idDocente;
+END $$
+DELIMITER ;
+
+DROP PROCEDURE corsi_docente; (CANCELLA FUNZIONE)
+
+
+dichiarazione = variabile int x
+intx = 10;
+
+=10; inizializzata e valorizzata.
+
+

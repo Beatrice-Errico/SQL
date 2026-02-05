@@ -1,0 +1,198 @@
+Mini-regola “ADHD-friendly” per scegliere lo scheletro (senza pensare troppo)
+
+Se leggi “calcola e restituisci un valore” → Scheletro 2
+
+Se leggi “valuta / stampa un giudizio” → Scheletro 3
+
+Se leggi “dopo INSERT succede X” → Scheletro 5
+
+Se leggi “impedisci cancellazione se…” → Scheletro 6
+
+Se leggi “non permettere valori invalidi” → Scheletro 7
+
+Quando mi incolli l’elenco degli esercizi di oggi (anche solo titoli), ti dico per ciascuno quale scheletro usare e quali buchi riempire (colonne/condizioni) in 10 righe, senza spiegoni.
+
+
+
+
+1-- Scheletro Stored Procedure "base"
+DROP PROCEDURE IF EXISTS <nome_procedura>;
+DELIMITER $$
+
+CREATE PROCEDURE <nome_procedura>(IN p_id INT)
+BEGIN
+  -- 1) query principale
+  SELECT <col1>, <col2>
+  FROM <tabella>
+  WHERE <col_fk_o_id> = p_id;
+
+  -- 2) (opzionale) altre query / logiche
+END $$
+
+DELIMITER ;
+
+-- Test
+CALL <nome_procedura>(<valore>);
+
+
+
+2-- Scheletro Stored Procedure con OUT + SELECT INTO + GESTIONE NULL + MESSAGGIO
+DROP PROCEDURE IF EXISTS <nome_proc>;
+DELIMITER $$
+
+CREATE PROCEDURE <nome_proc>(
+  IN  p_id INT,
+  OUT p_valore DECIMAL(5,2),
+  OUT p_msg VARCHAR(50)
+)
+BEGIN
+  -- Calcolo
+  SELECT <AGGREGATO(col_num)> INTO p_valore
+  FROM <tabella>
+  WHERE <col_fk> = p_id;
+
+  -- Gestione caso “nessun dato”
+  IF p_valore IS NULL THEN
+    SET p_msg = 'Nessun dato / errore';
+    -- (opzionale) SET p_valore = 0;
+  ELSE
+    SET p_msg = 'OK';
+  END IF;
+END $$
+
+DELIMITER ;
+
+-- Test (OUT con variabili di sessione @)
+CALL <nome_proc>(<id>, @val, @msg);
+SELECT @val, @msg;
+
+
+
+3-- Stored Procedure “valuta” con IF/ELSEIF (usa una variabile locale)
+
+DROP PROCEDURE IF EXISTS <valuta_qualcosa>;
+DELIMITER $$
+
+CREATE PROCEDURE <valuta_qualcosa>(IN p_id INT, OUT p_esito VARCHAR(20))
+BEGIN
+  DECLARE v_num DECIMAL(5,2);
+
+  -- 1) ottieni un numero (media, conteggio, somma…)
+  SELECT <AGGREGATO(col_num)> INTO v_num
+  FROM <tabella>
+  WHERE <col_fk> = p_id;
+
+  -- 2) se NULL -> messaggio
+  IF v_num IS NULL THEN
+    SET p_esito = 'Nessun dato';
+  ELSEIF v_num >= <soglia1> THEN
+    SET p_esito = 'Ottimo';
+  ELSEIF v_num BETWEEN <soglia2> AND <soglia3> THEN
+    SET p_esito = 'Sufficiente';
+  ELSE
+    SET p_esito = 'Insufficiente';
+  END IF;
+END $$
+
+DELIMITER ;
+
+CALL <valuta_qualcosa>(<id>, @esito);
+SELECT @esito;
+
+
+
+
+4-- Scheletro Stored 
+DROP PROCEDURE IF EXISTS <proc_master>;
+DELIMITER $$
+
+CREATE PROCEDURE <proc_master>(IN p_id INT, OUT p_msg VARCHAR(50))
+BEGIN
+  DECLARE v_val DECIMAL(5,2);
+
+  -- chiama proc “calcolatrice”
+  CALL <proc_calcolo>(p_id, v_val, @status);
+
+  -- usa il risultato
+  IF v_val IS NULL THEN
+    SET p_msg = 'Errore';
+  ELSEIF v_val >= <soglia> THEN
+    SET p_msg = 'OK';
+  ELSE
+    SET p_msg = 'KO';
+  END IF;
+END $$
+
+DELIMITER ;
+
+
+
+
+5-- Scheletro Trigger AFTER INSERT (aggiorna un’altra tabella con NEW.*)
+DROP TRIGGER IF EXISTS <nome_trigger>;
+DELIMITER $$
+
+CREATE TRIGGER <nome_trigger>
+AFTER INSERT ON <tabella_evento>   -- es: esami
+FOR EACH ROW
+BEGIN
+  UPDATE <tabella_target>         -- es: iscrizioni
+  SET <colonna> = '<valore>'      -- es: stato='completato'
+  WHERE <fk1> = NEW.<fk1>         -- es: id_studente
+    AND <fk2> = NEW.<fk2>;        -- es: id_corso
+END $$
+
+DELIMITER ;
+
+-- Utility
+SHOW TRIGGERS;
+
+
+
+
+6-- Scheletro Trigger BEFORE DELETE (blocca cancellazione con COUNT + SIGNAL + OLD.*)
+DROP TRIGGER IF EXISTS <nome_trigger>;
+DELIMITER $$
+
+CREATE TRIGGER <nome_trigger>
+BEFORE DELETE ON <tabella>   -- es: docenti
+FOR EACH ROW
+BEGIN
+  DECLARE cnt INT;
+
+  SELECT COUNT(*) INTO cnt
+  FROM <tabella_figlia>      -- es: corsi
+  WHERE <fk> = OLD.<pk>;     -- es: id_docente = OLD.id_docente
+
+  IF cnt > 0 THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Impossibile cancellare: record collegati presenti.';
+  END IF;
+END $$
+
+DELIMITER ;
+
+
+
+
+
+7-- Scheltro Trigger BEFORE INSERT (validazione “voto/capienza ecc.”)
+DROP TRIGGER IF EXISTS <nome_trigger>;
+DELIMITER $$
+
+CREATE TRIGGER <nome_trigger>
+BEFORE INSERT ON <tabella>   -- es: esami
+FOR EACH ROW
+BEGIN
+  -- Esempio: range numerico
+  IF NEW.<col_num> < <min> OR NEW.<col_num> > <max> THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Valore fuori range';
+  END IF;
+
+  -- (opzionale) valorizzare default “manuale”
+  -- IF NEW.<col> IS NULL THEN SET NEW.<col> = '<default>'; END IF;
+END $$
+
+DELIMITER ;
+

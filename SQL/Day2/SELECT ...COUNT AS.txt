@@ -1,0 +1,29 @@
+SELECT ...COUNT AS 
+FROM ...
+[JOIN ... ON ...]
+[WHERE ...]
+[GROUP BY ...]
+[HAVING ...]
+[ORDER BY ...]
+[LIMIT ...]
+
+
+
+1 FROM (prendo le righe di base)
+
+2 JOIN ... ON (attacco le altre tabelle)
+
+3 WHERE (filtro righe)
+
+4 GROUP BY (raggruppo)
+
+5HAVING (filtro gruppi)
+
+6 SELECT (scelgo cosa mostrare, calcolo COUNT/AVG/SUM)
+
+7 ORDER BY (ordino il risultato)
+
+8 LIMIT (taglio)
+
+triennale in comunicazione e marketing
+ho studiato javascpript php laravel e react il termiale  no java e no Csharp 

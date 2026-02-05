@@ -1,0 +1,30 @@
+
+
+database in uso è in grassetto di solito negli ide
+
+mai inserire nomi con accenti . ne come nomi colonne ne come dati.
+
+
+dialetto di SQL Ms Sequel sarà un linguaggio diverso da MySQL
+
+qual è la grossa differenza tra schima e dati ?? 
+lo schima è la struttura e tutti gli script che determina il database
+i dati sono i dati contenuti nelle tabelle
+
+
+
+pk -> indice clasterizzato
+foreign key -> è una chiave esterna per esempio per l'id dipartimento che fa riferimento a una chiave primaria di un'altra tabella
+on delete cascade -> se tu elimini dalla tabella padre la cancellazione si ripercuote sulla secondaria
+
+l'ordine dei campi non deve essere sempre esplicitato.
+
+questo tipo di approccio è uno dei 3 approcci per gestire gli inserimenti massivi.
+esplicitare i dati è inserimento massivo.
+
+
+
+guida per spostare una riga da una tabella all'altra es (studente->docente)
+
+
+cancellazione fisica e cancellazione logica.

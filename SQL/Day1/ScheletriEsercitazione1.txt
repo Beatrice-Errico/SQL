@@ -1,0 +1,335 @@
+Scheletro 0 — cornice standard (usala sempre)
+
+DROP PROCEDURE IF EXISTS <nome_proc>;
+DELIMITER $$
+
+CREATE PROCEDURE <nome_proc>( -- IN / OUT / INOUT qui )
+BEGIN
+  -- 1) DECLARE variabili locali
+  -- 2) controlli (IF EXISTS / NOT EXISTS)
+  -- 3) azione (SELECT / INSERT / UPDATE / DELETE)
+  -- 4) output (OUT/INOUT o SELECT di risultati)
+END $$
+
+DELIMITER ;
+
+-- Test: OUT/INOUT usano variabili @
+CALL <nome_proc>(..., @out1, @out2);
+SELECT @out1, @out2;
+
+
+1) Elenco iscritti a un corso (ID corso → lista studenti)
+
+
+Tipo: procedure “mostra righe” (return set via SELECT)
+
+DROP PROCEDURE IF EXISTS elenco_iscritti_corso;
+DELIMITER $$
+
+CREATE PROCEDURE elenco_iscritti_corso(IN p_id_corso INT)
+BEGIN
+  SELECT s.nome, s.cognome, s.email
+  FROM iscrizioni i
+  JOIN studenti s ON s.id_studente = i.id_studente
+  WHERE i.id_corso = p_id_corso
+  ORDER BY s.cognome, s.nome;
+END $$
+
+DELIMITER ;
+
+CALL elenco_iscritti_corso(1);
+
+
+2) Numero corsi per studente (OUT)
+
+
+Tipo: aggregato + OUT (COUNT)
+
+DROP PROCEDURE IF EXISTS num_corsi_studente;
+DELIMITER $$
+
+CREATE PROCEDURE num_corsi_studente(
+  IN  p_id_studente INT,
+  OUT p_num_corsi INT
+)
+BEGIN
+  SELECT COUNT(DISTINCT i.id_corso) INTO p_num_corsi
+  FROM iscrizioni i
+  WHERE i.id_studente = p_id_studente;
+
+  -- opzionale: se vuoi 0 invece di NULL (di solito COUNT non torna NULL)
+  -- SET p_num_corsi = COALESCE(p_num_corsi, 0);
+END $$
+
+DELIMITER ;
+
+CALL num_corsi_studente(31, @n);
+SELECT @n;
+
+3) Aggiornamento città di residenza (email → UPDATE)
+
+Tipo: UPDATE + messaggio (consiglio: INOUT per dire “ok/non trovato”)
+
+DROP PROCEDURE IF EXISTS aggiorna_citta_studente;
+DELIMITER $$
+
+CREATE PROCEDURE aggiorna_citta_studente(
+  IN    p_email VARCHAR(100),
+  IN    p_nuova_citta VARCHAR(100),
+  INOUT p_msg VARCHAR(100)
+)
+BEGIN
+  UPDATE studenti
+  SET citta = p_nuova_citta
+  WHERE email = p_email;
+
+  IF ROW_COUNT() = 0 THEN
+    SET p_msg = 'Nessuno studente trovato con questa email';
+  ELSE
+    SET p_msg = 'Città aggiornata correttamente';
+  END IF;
+END $$
+
+DELIMITER ;
+
+SET @msg = '';
+CALL aggiorna_citta_studente('erribea@gmail.com', 'Torino', @msg);
+SELECT @msg;
+
+4) Controllo duplicati studenti (prima di INSERT)
+
+Tipo: IF EXISTS + SIGNAL (errore vero) oppure INOUT msg
+
+Versione “da docente cattivo” (SIGNAL)
+DROP PROCEDURE IF EXISTS inserisci_studente_se_unico;
+DELIMITER $$
+
+CREATE PROCEDURE inserisci_studente_se_unico(
+  IN p_nome VARCHAR(50),
+  IN p_cognome VARCHAR(50),
+  IN p_email VARCHAR(100),
+  IN p_data_nascita DATE,
+  IN p_telefono VARCHAR(30),
+  IN p_indirizzo VARCHAR(120),
+  IN p_citta VARCHAR(80)
+)
+BEGIN
+  IF EXISTS (SELECT 1 FROM studenti WHERE email = p_email) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'Email già presente: studente duplicato';
+  ELSE
+    INSERT INTO studenti (nome, cognome, email, data_nascita, telefono, indirizzo, citta)
+    VALUES (p_nome, p_cognome, p_email, p_data_nascita, p_telefono, p_indirizzo, p_citta);
+  END IF;
+END $$
+
+DELIMITER ;
+
+Versione “più soft” (INOUT msg)
+DROP PROCEDURE IF EXISTS inserisci_studente_msg;
+DELIMITER $$
+
+CREATE PROCEDURE inserisci_studente_msg(
+  IN p_nome VARCHAR(50),
+  IN p_cognome VARCHAR(50),
+  IN p_email VARCHAR(100),
+  IN p_data_nascita DATE,
+  IN p_telefono VARCHAR(30),
+  IN p_indirizzo VARCHAR(120),
+  IN p_citta VARCHAR(80),
+  INOUT p_msg VARCHAR(100)
+)
+BEGIN
+  IF EXISTS (SELECT 1 FROM studenti WHERE email = p_email) THEN
+    SET p_msg = 'Errore: email già presente';
+  ELSE
+    INSERT INTO studenti (nome, cognome, email, data_nascita, telefono, indirizzo, citta)
+    VALUES (p_nome, p_cognome, p_email, p_data_nascita, p_telefono, p_indirizzo, p_citta);
+    SET p_msg = 'Inserimento completato';
+  END IF;
+END $$
+
+DELIMITER ;
+
+5) Info corso (nome corso → OUT id_docente + OUT num_iscritti)
+
+Tipo: 2 OUT + SELECT INTO
+
+DROP PROCEDURE IF EXISTS info_corso;
+DELIMITER $$
+
+CREATE PROCEDURE info_corso(
+  IN  p_nome_corso VARCHAR(100),
+  OUT p_id_docente INT,
+  OUT p_num_iscritti INT
+)
+BEGIN
+  -- id docente (LIMIT 1 per sicurezza)
+  SELECT c.id_docente INTO p_id_docente
+  FROM corsi c
+  WHERE c.nome = p_nome_corso
+  LIMIT 1;
+
+  -- numero iscritti (se corso non esiste, p_id_docente sarà NULL e conta 0)
+  SELECT COUNT(*) INTO p_num_iscritti
+  FROM iscrizioni i
+  JOIN corsi c ON c.id_corso = i.id_corso
+  WHERE c.nome = p_nome_corso;
+END $$
+
+DELIMITER ;
+
+CALL info_corso('Algoritmi e Strutture Dati', @doc, @n);
+SELECT @doc, @n;
+
+6) Statistiche: “numero medio di esami sostenuti per studente” (OUT)
+
+Tipo: AVG su un conteggio per-studente (subquery)
+
+DROP PROCEDURE IF EXISTS media_esami_per_studente;
+DELIMITER $$
+
+CREATE PROCEDURE media_esami_per_studente(OUT p_media DECIMAL(6,2))
+BEGIN
+  SELECT AVG(t.n_esami) INTO p_media
+  FROM (
+    SELECT e.id_studente, COUNT(*) AS n_esami
+    FROM esami e
+    GROUP BY e.id_studente
+  ) t;
+
+  SET p_media = COALESCE(p_media, 0);
+END $$
+
+DELIMITER ;
+
+CALL media_esami_per_studente(@m);
+SELECT @m;
+
+
+Variante (se vuoi includere anche studenti con 0 esami): si fa partendo da studenti con LEFT JOIN, ma questo scheletro sopra è quello “classico” più semplice.
+
+7) Pulizia dati inutilizzati (DELETE studenti senza iscrizioni e senza esami)
+
+Tipo: DELETE con NOT EXISTS (robusto)
+
+DROP PROCEDURE IF EXISTS pulizia_studenti_inutilizzati;
+DELIMITER $$
+
+CREATE PROCEDURE pulizia_studenti_inutilizzati(OUT p_eliminati INT)
+BEGIN
+  DELETE FROM studenti s
+  WHERE NOT EXISTS (SELECT 1 FROM iscrizioni i WHERE i.id_studente = s.id_studente)
+    AND NOT EXISTS (SELECT 1 FROM esami e       WHERE e.id_studente = s.id_studente);
+
+  SET p_eliminati = ROW_COUNT();
+END $$
+
+DELIMITER ;
+
+CALL pulizia_studenti_inutilizzati(@del);
+SELECT @del;
+
+8) Docenti senza corsi (mostra nome/cognome/dipartimento)
+
+Tipo: LEFT JOIN + WHERE IS NULL (return set)
+
+DROP PROCEDURE IF EXISTS docenti_senza_corsi;
+DELIMITER $$
+
+CREATE PROCEDURE docenti_senza_corsi()
+BEGIN
+  SELECT d.nome, d.cognome, dp.nome AS dipartimento
+  FROM docenti d
+  JOIN dipartimenti dp ON dp.id_dipartimento = d.id_dipartimento
+  LEFT JOIN corsi c ON c.id_docente = d.id_docente
+  WHERE c.id_corso IS NULL
+  ORDER BY dp.nome, d.cognome, d.nome;
+END $$
+
+DELIMITER ;
+
+CALL docenti_senza_corsi();
+
+9) AVANZATO: gestione_studente (iscrivi / ritira / info) + INOUT msg
+
+Tipo: “controller” con IF/ELSEIF + variabili + SELECT INTO + INOUT
+
+DROP PROCEDURE IF EXISTS gestione_studente;
+DELIMITER $$
+
+CREATE PROCEDURE gestione_studente(
+  IN    p_id_studente INT,
+  IN    p_id_corso INT,
+  IN    p_azione VARCHAR(10),      -- 'iscrivi' | 'ritira' | 'info'
+  INOUT p_msg VARCHAR(100)
+)
+BEGIN
+  DECLARE v_esiste_stud INT DEFAULT 0;
+  DECLARE v_esiste_corso INT DEFAULT 0;
+  DECLARE v_iscritto INT DEFAULT 0;
+  DECLARE v_media DECIMAL(6,2);
+
+  -- esistenza studente/corso
+  SELECT COUNT(*) INTO v_esiste_stud  FROM studenti WHERE id_studente = p_id_studente;
+  SELECT COUNT(*) INTO v_esiste_corso FROM corsi    WHERE id_corso    = p_id_corso;
+
+  IF v_esiste_stud = 0 THEN
+    SET p_msg = 'Studente non trovato';
+  ELSEIF p_azione <> 'info' AND v_esiste_corso = 0 THEN
+    SET p_msg = 'Corso non trovato';
+  ELSE
+    -- check iscrizione (per iscrivi/ritira)
+    SELECT COUNT(*) INTO v_iscritto
+    FROM iscrizioni
+    WHERE id_studente = p_id_studente AND id_corso = p_id_corso;
+
+    IF p_azione = 'iscrivi' THEN
+      IF v_iscritto > 0 THEN
+        SET p_msg = 'Già iscritto';
+      ELSE
+        INSERT INTO iscrizioni (id_studente, id_corso, data_iscrizione)
+        VALUES (p_id_studente, p_id_corso, CURDATE());
+        SET p_msg = 'Iscrizione completata';
+      END IF;
+
+    ELSEIF p_azione = 'ritira' THEN
+      IF v_iscritto = 0 THEN
+        SET p_msg = 'Non risulta iscritto';
+      ELSE
+        DELETE FROM iscrizioni
+        WHERE id_studente = p_id_studente AND id_corso = p_id_corso;
+        SET p_msg = 'Iscrizione rimossa';
+      END IF;
+
+    ELSEIF p_azione = 'info' THEN
+      -- 1) nome e cognome
+      SELECT nome, cognome
+      FROM studenti
+      WHERE id_studente = p_id_studente;
+
+      -- 2) corsi frequentati
+      SELECT c.id_corso, c.nome
+      FROM iscrizioni i
+      JOIN corsi c ON c.id_corso = i.id_corso
+      WHERE i.id_studente = p_id_studente;
+
+      -- 3) media voti sostenuti
+      SELECT AVG(voto) INTO v_media
+      FROM esami
+      WHERE id_studente = p_id_studente;
+
+      SELECT COALESCE(v_media, 0) AS media_voti;
+
+      SET p_msg = 'Info restituite';
+    ELSE
+      SET p_msg = 'Azione non valida (usa: iscrivi|ritira|info)';
+    END IF;
+  END IF;
+END $$
+
+DELIMITER ;
+
+SET @msg = '';
+CALL gestione_studente(31, 1, 'iscrivi', @msg);
+SELECT @msg;
